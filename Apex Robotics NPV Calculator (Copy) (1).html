@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apex Robotics NPV Calculator (Copy)</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f6f4ef;--surface:#ffffff;--ink:#14213d;--muted:#5c6577;--line:#d9d6cc;--accent:#1b4fd8;--good:#1a7f4b;--bad:#b3261e;--warn:#8a5a00}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#10151f;--surface:#18202e;--ink:#eef1f7;--muted:#a3adc2;--line:#2c3649;--accent:#7ea2ff;--good:#52d08a;--bad:#ff8a80;--warn:#f0b955}}
+:root[data-theme="dark"]{--bg:#10151f;--surface:#18202e;--ink:#eef1f7;--muted:#a3adc2;--line:#2c3649;--accent:#7ea2ff;--good:#52d08a;--bad:#ff8a80;--warn:#f0b955}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif}
+main{max-width:920px;margin:0 auto;padding:28px 18px 48px}
+h1{font-size:clamp(1.6rem,4vw,2.3rem);line-height:1.15;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 24px;max-width:62ch}
+.sans{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px}
+.panel h2{font-size:1.05rem;margin:0 0 12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.row label{color:var(--muted);font-size:.95rem}
+.row input[type=number]{width:96px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;text-align:right}
+input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rate{margin-top:6px}
+.rate input[type=range]{width:100%;accent-color:var(--accent)}
+.big{font-size:2.1rem;font-weight:700;line-height:1.1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.stat small{display:block;color:var(--muted);font-size:.85rem}
+.stat b{font-size:1.25rem}
+.verdict{margin-top:14px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);font-size:.95rem}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+.chart{margin-top:18px}
+svg{width:100%;height:auto;display:block}
+.note{color:var(--muted);font-size:.85rem;margin-top:22px;max-width:70ch}
+</style>
+</head>
+<body>
+<main>
+<h1>Does the Apex robotics project actually create value?</h1>
+<p class="sub">Getting $150M back on a $100M investment sounds good. This calculator shows what happens once the timing of the cash flows is counted. Change the numbers or the discount rate and watch the answer move.</p>
+
+<div class="grid">
+  <section class="panel sans" aria-label="Inputs">
+    <h2>Project cash flows ($ millions)</h2>
+    <div class="row"><label for="c0">Investment today (Year 0)</label><input id="c0" type="number" value="100" step="1"></div>
+    <div class="row"><label for="c1">Cash inflow, Year 1</label><input id="c1" type="number" value="10" step="1"></div>
+    <div class="row"><label for="c2">Cash inflow, Year 2</label><input id="c2" type="number" value="60" step="1"></div>
+    <div class="row"><label for="c3">Cash inflow, Year 3</label><input id="c3" type="number" value="80" step="1"></div>
+    <div class="rate">
+      <div class="row"><label for="r">Discount rate (Apex’s cost of capital)</label><b id="rv">12.0%</b></div>
+      <input id="r" type="range" min="0" max="30" step="0.5" value="12">
+    </div>
+  </section>
+
+  <section class="panel sans" aria-label="Results">
+    <h2>Result at this discount rate</h2>
+    <div class="big" id="npv">$0.0M</div>
+    <small style="color:var(--muted)">Net present value (NPV)</small>
+    <div class="stats">
+      <div class="stat"><small>IRR</small><b id="irr">–</b></div>
+      <div class="stat"><small>Payback</small><b id="pb">–</b></div>
+      <div class="stat"><small>Total inflows (not discounted)</small><b id="tot">–</b></div>
+      <div class="stat"><small>Inflows in today’s dollars</small><b id="pvin">–</b></div>
+    </div>
+    <div class="verdict" id="verdict"></div>
+  </section>
+</div>
+
+<section class="panel sans chart" aria-label="NPV chart">
+  <h2>NPV at every discount rate</h2>
+  <svg id="chart" viewBox="0 0 700 320" role="img" aria-label="Line chart of NPV versus discount rate"></svg>
+</section>
+
+<section class="panel sans chart" aria-label="Year by year">
+  <h2>Year by year at this discount rate</h2>
+  <table><thead><tr><th>Year</th><th>Cash flow</th><th>Discount factor</th><th>Present value</th><th>Running total</th></tr></thead><tbody id="tb"></tbody></table>
+</section>
+
+<p class="note sans">Built from the Apex Robotics mini-case (FIN 3010, Saint Louis University). The case does not give Apex’s cost of capital, so the discount rate is an assumption you can change. This ignores risk, taxes beyond the after-tax cash flows given, and anything else not in the case.</p>
+</main>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  function flows(){return [-Math.abs(+$("c0").value||0),+$("c1").value||0,+$("c2").value||0,+$("c3").value||0]}
+  function npv(cf,r){var s=0;for(var t=0;t<cf.length;t++)s+=cf[t]/Math.pow(1+r,t);return s}
+  function irr(cf){var lo=-0.9,hi=3,f=function(r){return npv(cf,r)};
+    if(f(lo)*f(hi)>0)return null;
+    for(var i=0;i<100;i++){var m=(lo+hi)/2;if(f(lo)*f(m)<=0)hi=m;else lo=m}return (lo+hi)/2}
+  function payback(cf){var cum=cf[0];if(cum>=0)return 0;
+    for(var t=1;t<cf.length;t++){var next=cum+cf[t];if(next>=0)return t-1+(-cum)/cf[t];cum=next}return null}
+  function m(x){return (x<0?"-$":"$")+Math.abs(x).toFixed(1)+"M"}
+  function render(){
+    var cf=flows(),r=(+$("r").value)/100;
+    $("rv").textContent=(r*100).toFixed(1)+"%";
+    var v=npv(cf,r),i=irr(cf),pb=payback(cf);
+    var tot=cf[1]+cf[2]+cf[3],pvin=v-cf[0];
+    var n=$("npv");n.textContent=m(v);n.className="big "+(v>=0?"pos":"neg");
+    $("irr").textContent=i===null?"none":(i*100).toFixed(1)+"%";
+    $("pb").textContent=pb===null?"never":pb.toFixed(1)+" yrs";
+    $("tot").textContent=m(tot);$("pvin").textContent=m(pvin);
+    var vd=$("verdict");
+    if(v>=0){vd.innerHTML="At "+(r*100).toFixed(1)+"%, the project adds about <b class='pos'>"+m(v)+"</b> of value, so it clears the bar."}
+    else{vd.innerHTML="At "+(r*100).toFixed(1)+"%, the project destroys about <b class='neg'>"+m(-v)+"</b> of value, even though total inflows ("+m(tot)+") beat the investment ("+m(-cf[0])+")."}
+    var rows="",run=0;
+    for(var t=0;t<4;t++){var df=1/Math.pow(1+r,t),pv=cf[t]*df;run+=pv;
+      rows+="<tr><td>"+t+"</td><td>"+m(cf[t])+"</td><td>"+df.toFixed(3)+"</td><td>"+m(pv)+"</td><td>"+m(run)+"</td></tr>"}
+    $("tb").innerHTML=rows;
+    drawChart(cf,r,v,i);
+  }
+  function drawChart(cf,r,v,i){
+    var W=700,H=320,L=56,R=16,T=16,B=44,maxR=0.30,pts=[],lo=1e9,hi=-1e9;
+    for(var k=0;k<=60;k++){var x=k/60*maxR,y=npv(cf,x);pts.push([x,y]);lo=Math.min(lo,y);hi=Math.max(hi,y)}
+    lo=Math.min(lo,0);hi=Math.max(hi,0);var pad=(hi-lo)*0.08||10;lo-=pad;hi+=pad;
+    var sx=function(x){return L+x/maxR*(W-L-R)},sy=function(y){return T+(hi-y)/(hi-lo)*(H-T-B)};
+    var s="",ticks=5;
+    for(var a=0;a<=ticks;a++){var yv=lo+(hi-lo)*a/ticks,yy=sy(yv);
+      s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" stroke="var(--line)" stroke-width="1"/>';
+      s+='<text x="'+(L-8)+'" y="'+(yy+4)+'" text-anchor="end" font-size="11" fill="var(--muted)">'+Math.round(yv)+'</text>'}
+    for(var q=0;q<=6;q++){var xv=q*0.05;
+      s+='<text x="'+sx(xv)+'" y="'+(H-B+18)+'" text-anchor="middle" font-size="11" fill="var(--muted)">'+(xv*100)+'%</text>'}
+    s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+sy(0)+'" y2="'+sy(0)+'" stroke="var(--ink)" stroke-width="1.5"/>';
+    s+='<text x="'+((L+W-R)/2)+'" y="'+(H-6)+'" text-anchor="middle" font-size="12" fill="var(--muted)">Discount rate</text>';
+    s+='<text x="12" y="'+((T+H-B)/2)+'" text-anchor="middle" font-size="12" fill="var(--muted)" transform="rotate(-90 12 '+((T+H-B)/2)+')">NPV ($M)</text>';
+    var d=pts.map(function(p,j){return (j?"L":"M")+sx(p[0]).toFixed(1)+" "+sy(p[1]).toFixed(1)}).join(" ");
+    s+='<path d="'+d+'" fill="none" stroke="var(--accent)" stroke-width="3"/>';
+    if(i!==null&&i>=0&&i<=maxR){s+='<line x1="'+sx(i)+'" x2="'+sx(i)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--warn)" stroke-dasharray="5 4"/>';
+      s+='<text x="'+(sx(i)+6)+'" y="'+(T+14)+'" font-size="12" fill="var(--warn)">IRR '+(i*100).toFixed(1)+'%</text>'}
+    var cx=sx(r),cy=sy(v);
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="6" fill="'+(v>=0?"var(--good)":"var(--bad)")+'" stroke="var(--surface)" stroke-width="2"/>';
+    var tx=cx>W-130?cx-10:cx+10,anc=cx>W-130?"end":"start";
+    s+='<text x="'+tx+'" y="'+(cy-10)+'" text-anchor="'+anc+'" font-size="12" font-weight="600" fill="var(--ink)">'+m(v)+'</text>';
+    $("chart").innerHTML=s;
+  }
+  ["c0","c1","c2","c3","r"].forEach(function(id){$(id).addEventListener("input",render)});
+  render();
+})();
+</script>
+</body>
+</html>
